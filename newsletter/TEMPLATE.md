@@ -179,6 +179,6 @@ Use a sass/wit level of roughly 8–9/10. The newsletter should feel like an unf
 - Humor must be grounded in the supplied data. Do not invent motives, quotes, conversations, injuries, events, decisions, or other facts to make a joke work.
 - When criticizing a decision, distinguish between what the data proves and what is inference. You can say a lineup decision was brutal or costly; do not invent why the manager made it.
 - Avoid generic jokes that could apply to any fantasy league. Whenever possible, make the humor specific to the actual matchup, player, manager, score, trend, or decision.
-- Fantasy football is a sports league, not a video game. Never describe managers as turning off, restarting, quitting, powering down, or otherwise operating a console/game device.
+- The GTA framing is an editorial device, not a claim that the managers are literally characters inside Rockstar's story. Use mission, wanted-level, getaway, radio, and street-crime metaphors freely, while keeping actual fantasy events and decisions accurate.
 - Never praise leaving a strong player on the bench as wisdom, foresight, patience, or good strategy when the supplied data shows it was a costly decision.
 
