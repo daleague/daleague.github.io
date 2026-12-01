@@ -6,6 +6,80 @@ interface PlayerReference {
   isRookieForSeason: boolean;
 }
 
+interface BenchPlayerReference {
+  name: string;
+  teamName: string;
+}
+
+function collectBenchPlayers(
+  value: unknown,
+  found: BenchPlayerReference[] = [],
+): BenchPlayerReference[] {
+  if (Array.isArray(value)) {
+    for (const item of value) collectBenchPlayers(item, found);
+    return found;
+  }
+  if (!value || typeof value !== "object") return found;
+
+  const object = value as JsonObject;
+  const teamName = typeof object.teamName === "string" ? object.teamName : "Unknown team";
+  if (Array.isArray(object.benchOnlyHighlights)) {
+    for (const item of object.benchOnlyHighlights) {
+      if (item && typeof item === "object" && typeof (item as JsonObject).name === "string") {
+        found.push({ name: String((item as JsonObject).name), teamName });
+      }
+    }
+  }
+  for (const child of Object.values(object)) collectBenchPlayers(child, found);
+  return found;
+}
+
+function benchMentionIsExplicitlyNonScoring(window: string): boolean {
+  const text = window.toLowerCase();
+  const explicitlyExcluded =
+    /\b(?:on|onto|back on)\s+(?:the\s+)?(?:bench|pine)\b/.test(text) ||
+    /\b(?:left|sat|sitting|stayed|remained|unused|benched|wasted|missed|excluded|not counted|did not count|didn't count|would have|could have|not part of|not included)\b/.test(text);
+  if (!explicitlyExcluded) return false;
+
+  // A clearly positive judgment about keeping the player benched is still an error.
+  const praisesBenchDecision =
+    /\b(?:wisely|smartly|correctly|rightly|cleverly|savvy)\s+(?:kept|left|benched)\b/.test(text) ||
+    /\b(?:wise|smart|correct|great|good)\s+(?:decision|call|move)\b/.test(text);
+  return !praisesBenchDecision;
+}
+
+function validateBenchPlayerMentions(
+  markdown: string,
+  players: BenchPlayerReference[],
+): string[] {
+  const issues: string[] = [];
+  const seen = new Set<string>();
+
+  for (const player of players) {
+    const key = player.name.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+
+    const pattern = new RegExp(escapeRegExp(player.name), "gi");
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(markdown)) !== null) {
+      const start = Math.max(0, match.index - 90);
+      const end = Math.min(markdown.length, match.index + player.name.length + 150);
+      const window = markdown.slice(start, end);
+      if (!benchMentionIsExplicitlyNonScoring(window)) {
+        issues.push(
+          player.name + " is listed as a bench-only player for " + player.teamName +
+          " but is mentioned without making clear that the points were unused and excluded from the official team score. " +
+          "Describe the player only as unused bench production/missed opportunity, or omit the reference.",
+        );
+        break;
+      }
+    }
+  }
+
+  return issues;
+}
+
 const NFL_TEAMS: Array<{ code: string; aliases: string[] }> = [
   { code: "ARI", aliases: ["ARI", "Arizona", "Arizona Cardinals", "Cardinals"] },
   { code: "ATL", aliases: ["ATL", "Atlanta", "Atlanta Falcons", "Falcons"] },
@@ -148,6 +222,9 @@ function ownTeamOpponentClaim(text: string, player: PlayerReference): string | u
 export function validateNewsletterFacts(markdown: string, context: unknown): string[] {
   const collected: PlayerReference[] = [];
   collectPlayerReferences(context, collected);
+  const benchPlayers = collectBenchPlayers(
+    (context as JsonObject | null)?.previousWeek ?? context,
+  );
 
   const byName = new Map<string, PlayerReference>();
   for (const player of collected) {
@@ -176,5 +253,6 @@ export function validateNewsletterFacts(markdown: string, context: unknown): str
     if (teamIssue) issues.push(teamIssue);
   }
 
+  issues.push(...validateBenchPlayerMentions(markdown, benchPlayers));
   return [...new Set(issues)];
 }
