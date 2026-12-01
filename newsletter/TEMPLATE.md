@@ -72,6 +72,18 @@ For NFL-side explanations:
 
 The following definitions are strict data semantics, not optional writing suggestions:
 
+### Official fantasy score and bench separation — critical
+
+- A team's supplied `score` is the official fantasy score. It is calculated **only from players with `isStarter: true`** in that matchup.
+- Only players listed in `scoringLineupHighlights` are eligible to be described as contributing to that team's score, winning performance, comeback, blowout, or loss.
+- Players listed in `benchOnlyHighlights` or `lineupSignals.topBenchByPoints` did **not** contribute to the official team score. Their displayed points are individual player points left unused, not points earned by the fantasy team.
+- Never describe a bench-only player's points as helping, carrying, powering, lifting, securing, adding to, or contributing toward a team's score or win. Never include their points in an explanation of why the team won or lost.
+- You may mention a bench-only player only as an explicit missed opportunity or unused reserve. State clearly that the player remained on the bench and those points did not count. The phrase "off the bench" is not sufficient because it can imply the player entered the lineup.
+- Do not use bench points when describing the team's official score, the winning margin, a combined team total, or a list of the team's top contributors.
+- Never praise a manager for leaving a high-scoring, available player on the bench. Do not call it wise, smart, correct, or fortunate. When the data supports an eligible alternative, frame it as a missed opportunity. If availability or positional eligibility is unclear, report only that the points were unused.
+- Use `scoreBreakdown.officialScore` as the authoritative team score and `scoreBreakdown.starterPointsTotal` as its audit. `benchPointsExcludedFromScore` is explicitly excluded from the official total.
+- Before writing each matchup, mentally separate both rosters into scoring starters and non-scoring bench players. Attribute every scoring contribution to a confirmed starter only.
+
 - `nflTeamAbbreviation` is the NFL franchise the player plays **for**. It is never their opponent. For example, if Trevor Lawrence has `nflTeamAbbreviation: "Jax"`, Jacksonville is his NFL team; do not say he scored "against Jax."
 - `nflOpponentAbbreviation` is the opponent in that specific NFL game, only when the source data provides it. If it is `null` or absent, the opponent is unknown. Do not infer an opponent from the player's NFL team, their fantasy opponent, prior weeks, memory, or a theme analogy.
 - If the opponent is unknown, describe the player's fantasy points or performance without naming the NFL team they played against. A player's NFL team and the fantasy team facing the newsletter's manager are separate concepts.
@@ -110,7 +122,7 @@ Explain what happened. Name the biggest contributors and disappointments, includ
 
 **Crew movements**
 
-Cover meaningful start/sit decisions, eligible bench production, waiver pickups, drops, or other transactions supported by the data. Treat lineups as loadouts and pickups as new recruits. Highlight consequential decisions rather than routine activity. If there was no meaningful move, say so without inventing one.
+Cover meaningful start/sit decisions and unused bench production, plus waiver pickups or drops supported by the data. Treat lineups as loadouts and pickups as new recruits. Bench production is a missed-opportunity story only: it never contributes to the official score. State explicitly that unused bench points did not count. Highlight consequential decisions rather than routine activity. If there was no meaningful move, say so without inventing one.
 
 **Police intelligence**
 
@@ -157,7 +169,7 @@ Highlight the most interesting standings race, matchup, roster decision, or mana
 - Do not expose raw JSON, API keys, internal IDs, or implementation details.
 - Do not mention the existence of "storyCandidates" or "narrativeContext" in the published newsletter.
 - Do not use tables unless they materially improve readability.
-- Do not call something a fact when it is only an inference. When a player was left on the bench and scored more than the starter, frame that as a costly decision or missed opportunity, not as good foresight or wisdom.
+- Do not call something a fact when it is only an inference. When a bench player outscored a starter, frame it only as unused production or a missed opportunity. Never include the bench player's points among the team's contributors or in the official score. Do not praise the decision to leave the player benched.
 - The newsletter's fictional in-world tone must never obscure who won, the real score, or what actually happened.
 - The generator may append external source links automatically when the configured provider returns them. Do not invent sources or fabricate URLs.
 
