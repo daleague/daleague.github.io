@@ -25,6 +25,8 @@ export interface GameSide {
   teamId: string | null;
   /** Placeholder text when the team is not known yet ("Winner of Game 1"). */
   label?: string;
+  /** Id of the game/bye whose result fills this slot (for unresolved placeholders). */
+  sourceId?: string;
   seed?: number;
   score?: number;
   projection?: number;
@@ -70,6 +72,7 @@ export interface Entrant {
   seed?: number;
   seedKey: number;
   projected: boolean;
+  sourceId?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -223,6 +226,7 @@ function entrantSide(entrant: Entrant): GameSide {
   return {
     teamId: entrant.teamId,
     label: entrant.teamId ? undefined : entrant.label,
+    sourceId: entrant.teamId ? undefined : entrant.sourceId,
     seed: entrant.seed,
     projectedAdvance: entrant.projected && entrant.teamId !== null,
   };
@@ -312,6 +316,7 @@ export function buildBracket(args: {
         label: `Winner of ${name} Game ${i + 1}`,
         seedKey: keys.length ? keys.reduce((sum, value) => sum + value, 0) / keys.length : 99,
         projected: true,
+        sourceId: game.id,
       };
     });
     entrants = [...byes, ...winners].sort(bySeedKey);
@@ -473,7 +478,7 @@ export function classifyToiletScenario(week1TopGameWinnerSeed: number, week1Bott
   return "scenario23";
 }
 
-type TeamRef = { seed: number } | { teamId: string } | { label: string };
+type TeamRef = { seed: number } | { teamId: string } | { label: string; sourceId?: string };
 
 export interface ToiletRound {
   week: number;
@@ -506,7 +511,14 @@ export function buildToiletBowl(args: {
   const resolve = (week: number, ref: TeamRef): { side: GameSide; stats?: TeamWeekStats } => {
     const teamId = "seed" in ref ? seedIds.get(ref.seed) ?? null : "teamId" in ref ? ref.teamId : null;
     if (!teamId) {
-      return { side: { teamId: null, label: "label" in ref ? ref.label : `#${(ref as { seed: number }).seed} seed`, seed: "seed" in ref ? ref.seed : undefined } };
+      return {
+        side: {
+          teamId: null,
+          label: "label" in ref ? ref.label : `#${(ref as { seed: number }).seed} seed`,
+          sourceId: "sourceId" in ref ? ref.sourceId : undefined,
+          seed: "seed" in ref ? ref.seed : undefined,
+        },
+      };
     }
     const teamStats = stats(week, teamId);
     return {
@@ -569,7 +581,7 @@ export function buildToiletBowl(args: {
 
   const slot = (game: BracketGame, which: "winner" | "loser"): TeamRef => {
     const result = which === "winner" ? advancer(game) : loserOf(game);
-    return result ? { teamId: result.teamId } : { label: `${which === "winner" ? "Winner" : "Loser"} of ${game.label}` };
+    return result ? { teamId: result.teamId } : { label: `${which === "winner" ? "Winner" : "Loser"} of ${game.label}`, sourceId: game.id };
   };
 
   if (scenario === "scenario1") {
@@ -624,4 +636,55 @@ export function buildToiletBowl(args: {
   }
 
   return { scenario, scenarioConfirmed, rounds, seedStatus };
+}
+
+/* ------------------------------------------------------------------ */
+/* Connectors between rounds                                           */
+/* ------------------------------------------------------------------ */
+
+export interface BracketLink {
+  from: string;
+  to: string;
+  /** Dashed when the target matchup is inferred rather than published by Yahoo. */
+  projected: boolean;
+}
+
+export function byeNodeId(week: number, bye: Bye): string {
+  return `bye:${week}:${bye.teamId ?? bye.label}`;
+}
+
+/**
+ * Links every slot in a round to the game/bye in the previous round that
+ * feeds it: by team when the team is known, by sourceId when it is still a
+ * placeholder. This follows reseeding and byes instead of assuming game N
+ * feeds game N/2.
+ */
+export function buildLinks(rounds: { week: number; games: BracketGame[]; byes: Bye[] }[]): BracketLink[] {
+  const links: BracketLink[] = [];
+  const seen = new Set<string>();
+  for (let i = 1; i < rounds.length; i++) {
+    const prev = rounds[i - 1];
+    const cur = rounds[i];
+    const prevNodes = [
+      ...prev.games.map((game) => ({ id: game.id, teams: [game.top.teamId, game.bottom.teamId] })),
+      ...prev.byes.map((bye) => ({ id: byeNodeId(prev.week, bye), teams: [bye.teamId] })),
+    ];
+    const targets = [
+      ...cur.games.map((game) => ({ id: game.id, sides: [game.top, game.bottom], projected: game.isProjectedMatchup })),
+      ...cur.byes.map((bye) => ({ id: byeNodeId(cur.week, bye), sides: [{ teamId: bye.teamId } as GameSide], projected: false })),
+    ];
+    for (const target of targets) {
+      for (const side of target.sides) {
+        const source = side.teamId
+          ? prevNodes.find((node) => node.teams.includes(side.teamId))
+          : prevNodes.find((node) => node.id === side.sourceId);
+        if (!source) continue;
+        const key = `${source.id}>${target.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        links.push({ from: source.id, to: target.id, projected: target.projected });
+      }
+    }
+  }
+  return links;
 }

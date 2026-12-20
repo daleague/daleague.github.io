@@ -3,6 +3,8 @@ import type { Matchup, TeamStanding } from "@/types/league";
 import {
   buildBracket,
   buildToiletBowl,
+  buildLinks,
+  byeNodeId,
   byesFor,
   championshipPool,
   bracketGames,
@@ -158,5 +160,37 @@ describe("toilet bowl scenarios (2026_Playoff_Scenarios.pdf)", () => {
     expect(bowl.rounds[1].games).toHaveLength(0);
     expect(bowl.seedStatus.get(9)?.label).toBe("Needs 1 win");
     expect(bowl.seedStatus.get(12)?.label).toBe("Needs 2 wins");
+  });
+});
+
+describe("bracket connectors", () => {
+  it("links each slot to the game or bye that feeds it (7-team field, 1 bye)", () => {
+    const yahoo = [
+      matchup(15, "t2", "t7", { homeProb: 0.2 }),
+      matchup(15, "t3", "t6", { homeProb: 0.7 }),
+      matchup(15, "t4", "t5", { homeProb: 0.3 }),
+    ];
+    const games = bracketGames(yahoo, "championship", seeds);
+    const all = new Set(yahoo.flatMap((m) => [m.home.teamId, m.away.teamId]));
+    const pool = championshipPool({ games, allStartWeekTeamIds: all, standings, startWeek: 15 });
+    const rounds = buildBracket({ pool, games, startWeek: 15, rounds: 3, finalName: "Championship", prefix: "c", seeds });
+    expect(rounds[0].byes.map((b) => b.seed)).toEqual([1]);
+
+    const links = buildLinks(rounds);
+    const bye = byeNodeId(15, rounds[0].byes[0]);
+    const [r1a, r1b, r1c] = rounds[0].games.map((g) => g.id);
+    const [s1, s2] = rounds[1].games.map((g) => g.id);
+    const final = rounds[2].games[0].id;
+    const pairs = links.map((l) => `${l.from}>${l.to}`);
+    // 1 (bye) and the 2v7 winner (7) meet; 3 and 5 meet.
+    expect(pairs).toContain(`${bye}>${s1}`);
+    expect(pairs).toContain(`${r1a}>${s1}`);
+    expect(pairs).toContain(`${r1b}>${s2}`);
+    expect(pairs).toContain(`${r1c}>${s2}`);
+    // Both semifinals feed the championship via placeholders.
+    expect(pairs).toContain(`${s1}>${final}`);
+    expect(pairs).toContain(`${s2}>${final}`);
+    expect(links).toHaveLength(6);
+    expect(links.every((l) => l.projected)).toBe(true);
   });
 });

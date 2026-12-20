@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useOutletContext } from "react-router-dom";
 import { Flame, Trophy } from "lucide-react";
@@ -13,7 +13,9 @@ import {
   TOILET_SEEDS,
   bracketGames,
   buildBracket,
+  buildLinks,
   buildToiletBowl,
+  byeNodeId,
   championshipPool,
   consolationPool,
   createTeamWeekStats,
@@ -22,6 +24,7 @@ import {
   sortedStandings,
   type BracketGame,
   type BracketRound,
+  type BracketLink,
   type Bye,
   type GameSide,
   type Outcome,
@@ -110,12 +113,9 @@ function TeamRow({ side, team, game }: { side: GameSide; team?: Team; game: Brac
   );
 }
 
-const STUB_OUT = "after:absolute after:left-full after:top-1/2 after:h-px after:w-4 after:bg-hairline";
-const STUB_IN = "before:absolute before:right-full before:top-1/2 before:h-px before:w-4 before:bg-hairline";
-
-function GameCard({ game, teams, linkIn, linkOut }: { game: BracketGame; teams: Team[]; linkIn: boolean; linkOut: boolean }) {
+function GameCard({ game, teams }: { game: BracketGame; teams: Team[] }) {
   return (
-    <div className={`relative rounded-xl border bg-card p-2.5 shadow-card ${game.isProjectedMatchup ? "border-dashed" : ""} border-hairline ${linkOut ? STUB_OUT : ""} ${linkIn ? STUB_IN : ""}`}>
+    <div data-node={game.id} className={`relative rounded-xl border border-hairline bg-card p-2.5 shadow-card ${game.isProjectedMatchup ? "border-dashed" : ""}`}>
       <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
         <span className="min-w-0 truncate font-mono text-[10px] uppercase tracking-[0.12em] text-faint">{game.label}</span>
         {game.isProjectedMatchup ? (
@@ -134,10 +134,10 @@ function GameCard({ game, teams, linkIn, linkOut }: { game: BracketGame; teams: 
   );
 }
 
-function ByeCard({ bye, teams, linkOut }: { bye: Bye; teams: Team[]; linkOut: boolean }) {
+function ByeCard({ bye, week, teams }: { bye: Bye; week: number; teams: Team[] }) {
   const team = teamById(teams, bye.teamId ?? undefined);
   return (
-    <div className={`relative flex items-center gap-2.5 rounded-xl border border-gold/25 bg-gold/5 px-3 py-2 ${linkOut ? STUB_OUT : ""}`}>
+    <div data-node={byeNodeId(week, bye)} className="relative flex items-center gap-2.5 rounded-xl border border-gold/25 bg-gold/5 px-3 py-2">
       {bye.seed !== undefined && <span className="w-5 shrink-0 text-center font-mono text-[10px] text-gold/80">{bye.seed}</span>}
       <TeamBadge team={team} size="sm" />
       <div className="min-w-0">
@@ -148,9 +148,9 @@ function ByeCard({ bye, teams, linkOut }: { bye: Bye; teams: Team[]; linkOut: bo
   );
 }
 
-function PlaceholderCard({ title, lines, note, linkIn = false, linkOut = false }: { title: string; lines: string[]; note?: string; linkIn?: boolean; linkOut?: boolean }) {
+function PlaceholderCard({ title, lines, note }: { title: string; lines: string[]; note?: string }) {
   return (
-    <div className={`relative rounded-xl border border-dashed border-hairline bg-card/40 p-2.5 ${linkOut ? STUB_OUT : ""} ${linkIn ? STUB_IN : ""}`}>
+    <div className="rounded-xl border border-dashed border-hairline bg-card/40 p-2.5">
       <p className="mb-1.5 px-1 font-mono text-[10px] uppercase tracking-[0.12em] text-faint">{title}</p>
       <div className="space-y-1">
         {lines.map((line) => (
@@ -178,8 +178,56 @@ function RoundColumn({ week, title, status, note, children }: { week: number; ti
   );
 }
 
-function Board({ children }: { children: ReactNode }) {
-  return <div className="-mx-1 flex snap-x gap-8 overflow-x-auto px-1 pb-3">{children}</div>;
+/**
+ * Scrollable bracket with elbow connectors. Connectors are measured from the
+ * rendered cards (data-node) so they always meet the games they feed:
+ *   source ──┐
+ *            ├── target
+ *   source ──┘
+ */
+function Board({ links = [], children }: { links?: BracketLink[]; children: ReactNode }) {
+  const innerRef = useRef<HTMLDivElement>(null);
+  const [paths, setPaths] = useState<{ d: string; projected: boolean }[]>([]);
+
+  useLayoutEffect(() => {
+    const el = innerRef.current;
+    if (!el) return;
+    const measure = () => {
+      const base = el.getBoundingClientRect();
+      const find = (id: string) => {
+        const node = Array.from(el.querySelectorAll<HTMLElement>("[data-node]")).find((candidate) => candidate.dataset.node === id);
+        if (!node) return null;
+        const rect = node.getBoundingClientRect();
+        return { left: rect.left - base.left, right: rect.right - base.left, centerY: rect.top - base.top + rect.height / 2 };
+      };
+      const next: { d: string; projected: boolean }[] = [];
+      for (const link of links) {
+        const from = find(link.from);
+        const to = find(link.to);
+        if (!from || !to) continue;
+        const midX = from.right + (to.left - from.right) / 2;
+        next.push({ d: `M${from.right} ${from.centerY}H${midX}V${to.centerY}H${to.left}`, projected: link.projected });
+      }
+      setPaths(next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [links]);
+
+  return (
+    <div className="-mx-1 snap-x overflow-x-auto px-1 pb-3">
+      <div ref={innerRef} className="relative flex w-max gap-10">
+        <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+          {paths.map((path, index) => (
+            <path key={index} d={path.d} fill="none" stroke="#3B4672" strokeWidth={1.5} strokeLinejoin="round" strokeDasharray={path.projected ? "4 4" : undefined} />
+          ))}
+        </svg>
+        {children}
+      </div>
+    </div>
+  );
 }
 
 function SectionShell({ id, emoji, title, subtitle, badge, children }: { id: string; emoji: string; title: string; subtitle: string; badge?: ReactNode; children: ReactNode }) {
@@ -209,18 +257,15 @@ function EmptyState({ children }: { children: ReactNode }) {
 /* ------------------------------------------------------------------ */
 
 function BracketBoard({ rounds, teams }: { rounds: BracketRound[]; teams: Team[] }) {
+  const links = useMemo(() => buildLinks(rounds), [rounds]);
   return (
-    <Board>
-      {rounds.map((round, index) => {
-        const linkIn = index > 0;
-        const linkOut = index < rounds.length - 1;
-        return (
-          <RoundColumn key={round.week} week={round.week} title={round.name} status={round.games.length ? round.status : undefined}>
-            {round.byes.map((bye) => <ByeCard key={`${bye.teamId}-${bye.seed}`} bye={bye} teams={teams} linkOut={linkOut} />)}
-            {round.games.map((game) => <GameCard key={game.id} game={game} teams={teams} linkIn={linkIn} linkOut={linkOut} />)}
-          </RoundColumn>
-        );
-      })}
+    <Board links={links}>
+      {rounds.map((round) => (
+        <RoundColumn key={round.week} week={round.week} title={round.name} status={round.games.length ? round.status : undefined}>
+          {round.byes.map((bye) => <ByeCard key={`${bye.teamId}-${bye.seed}`} bye={bye} week={round.week} teams={teams} />)}
+          {round.games.map((game) => <GameCard key={game.id} game={game} teams={teams} />)}
+        </RoundColumn>
+      ))}
     </Board>
   );
 }
@@ -255,8 +300,6 @@ const SCENARIO_COPY: Record<keyof typeof SCENARIO_LABELS, string> = {
 };
 
 function ToiletRoundColumn({ round, index, bowl, teams, ordinal }: { round: ToiletRound; index: number; bowl: ToiletBowl; teams: Team[]; ordinal: (seed: number) => string }) {
-  const linkIn = index > 0;
-  const linkOut = index < 2;
   const status: MatchupStatus | undefined = round.games.length
     ? round.games.every((game) => game.status === "final") ? "final" : round.games.some((game) => game.status !== "upcoming") ? "live" : "upcoming"
     : undefined;
@@ -265,22 +308,22 @@ function ToiletRoundColumn({ round, index, bowl, teams, ordinal }: { round: Toil
   if (round.games.length || round.byes.length) {
     body = (
       <>
-        {round.byes.map((bye) => <ByeCard key={bye.label} bye={bye} teams={teams} linkOut={linkOut} />)}
-        {round.games.map((game) => <GameCard key={game.id} game={game} teams={teams} linkIn={linkIn} linkOut={linkOut} />)}
+        {round.byes.map((bye) => <ByeCard key={bye.label} bye={bye} week={round.week} teams={teams} />)}
+        {round.games.map((game) => <GameCard key={game.id} game={game} teams={teams} />)}
       </>
     );
   } else if (bowl.scenario === "scenario1" && index === 2) {
-    body = <PlaceholderCard title="No Week 3 game" lines={["Scenario 1 ends in Week 2"]} linkIn />;
+    body = <PlaceholderCard title="No Week 3 game" lines={["Scenario 1 ends in Week 2"]} />;
   } else if (index === 1) {
     body = (
       <>
-        <PlaceholderCard title="If 9th & 10th win" lines={[`${ordinal(11)} vs ${ordinal(12)}`]} note="Loser finishes last. No Week 3." linkIn linkOut />
-        <PlaceholderCard title="If 12th & 10th win" lines={[`${ordinal(9)} vs ${ordinal(11)}`, `${ordinal(12)} gets a bye`]} note="Winner is safe. Loser plays 12th in Week 3." linkIn linkOut />
-        <PlaceholderCard title="Any other result" lines={[`${ordinal(9)} vs ${ordinal(11)}`, `${ordinal(10)} vs ${ordinal(12)}`]} note="Winners are safe. Both losers advance to Week 3." linkIn linkOut />
+        <PlaceholderCard title="If 9th & 10th win" lines={[`${ordinal(11)} vs ${ordinal(12)}`]} note="Loser finishes last. No Week 3." />
+        <PlaceholderCard title="If 12th & 10th win" lines={[`${ordinal(9)} vs ${ordinal(11)}`, `${ordinal(12)} gets a bye`]} note="Winner is safe. Loser plays 12th in Week 3." />
+        <PlaceholderCard title="Any other result" lines={[`${ordinal(9)} vs ${ordinal(11)}`, `${ordinal(10)} vs ${ordinal(12)}`]} note="Winners are safe. Both losers advance to Week 3." />
       </>
     );
   } else {
-    body = <PlaceholderCard title="Last-place game" lines={["Loser of Week 2", "Loser of Week 2"]} note="Loser of this game finishes in last place." linkIn />;
+    body = <PlaceholderCard title="Last-place game" lines={["Loser of Week 2", "Loser of Week 2"]} note="Loser of this game finishes in last place." />;
   }
 
   return (
@@ -295,6 +338,7 @@ function ToiletBowlSection({ bowl, teams, seedIds }: { bowl: ToiletBowl | null; 
     const team = teamById(teams, seedIds.get(seed));
     return team ? `#${seed} ${team.name}` : `#${seed} seed`;
   };
+  const toiletLinks = useMemo(() => (bowl ? buildLinks(bowl.rounds) : []), [bowl]);
   return (
     <SectionShell
       id="toilet-bowl"
@@ -329,7 +373,7 @@ function ToiletBowlSection({ bowl, teams, seedIds }: { bowl: ToiletBowl | null; 
 
           {bowl.scenario && <p className="text-xs text-muted">{SCENARIO_COPY[bowl.scenario]}</p>}
 
-          <Board>
+          <Board links={toiletLinks}>
             {bowl.rounds.map((round, index) => (
               <ToiletRoundColumn key={round.week} round={round} index={index} bowl={bowl} teams={teams} ordinal={ordinal} />
             ))}
