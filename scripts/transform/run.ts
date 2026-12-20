@@ -13,6 +13,7 @@ async function main() {
     superlativeHistory,
     transactions,
     currentRosters,
+    rosterHistory,
   } = buildLeagueBundle(raw);
 
   await mkdir("data/current", { recursive: true });
@@ -26,6 +27,7 @@ async function main() {
   await writeFile("data/current/superlatives-history.json", JSON.stringify(superlativeHistory, null, 2));
   await writeFile("data/current/transactions.json", JSON.stringify(transactions, null, 2));
   await writeFile("data/current/rosters.json", JSON.stringify(currentRosters, null, 2));
+  await writeFile("data/current/rosters-history.json", JSON.stringify(rosterHistory, null, 2));
   await writeFile("data/current/manager-profiles.json", JSON.stringify([], null, 2));
 
   for (const week of league.completedWeeks) {
