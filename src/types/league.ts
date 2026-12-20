@@ -84,6 +84,8 @@ export interface PlayerScore {
   /** NFL bye week numbers reported by Yahoo, used to identify intentional benchings. */
   byeWeeks?: number[];
   points: number;
+  /** Yahoo projected fantasy points for the current week, when available. */
+  projectedPoints?: number;
   headshotUrl?: string;
   isStarter: boolean;
   gameStatus?: "not_started" | "in_progress" | "final" | "bye";
