@@ -249,7 +249,7 @@ function MainBracketSection({ kind, title, subtitle, games, teams, standings, pl
   const topSeed = kind === "championship" ? standings.find((standing) => standing.rank === 1) : undefined;
   const topSeedTeam = topSeed ? teamById(teams, topSeed.teamId) : undefined;
   const topSeedHasBye = Boolean(
-    topSeedTeam && !openingGames.some((game) => game.homeTeamId === topSeed.teamId || game.awayTeamId === topSeed.teamId),
+    topSeedTeam && !openingGames.some((game) => game.homeTeamId === topSeedTeam.teamId || game.awayTeamId === topSeedTeam.teamId),
   );
   const finalTop = topSeedHasBye
     ? topSeedTeam?.name ?? "#1 seed"
