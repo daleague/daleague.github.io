@@ -9,6 +9,7 @@ import { PowerRankings } from "@/pages/PowerRankings";
 import { RecordBook } from "@/pages/RecordBook";
 import { Superlatives } from "@/pages/Superlatives";
 import { Newsletter } from "@/pages/Newsletter";
+import { Playoffs } from "@/pages/Playoffs";
 
 export default function App() {
   return (
@@ -19,6 +20,7 @@ export default function App() {
           <Route path="/week/:week" element={<Dashboard />} />
           <Route path="/matchup/:matchupId" element={<MatchupDetail />} />
           <Route path="/standings" element={<Standings />} />
+          <Route path="/playoffs" element={<Playoffs />} />
           <Route path="/teams" element={<Teams />} />
           <Route path="/team/:teamId" element={<TeamPage />} />
           <Route path="/power-rankings" element={<PowerRankings />} />
