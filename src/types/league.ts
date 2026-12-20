@@ -16,6 +16,8 @@ export interface League {
   name: string;
   numTeams: number;
   currentWeek: number;
+  /** Number of teams in Yahoo's playoff field (num_playoff_teams), when known. */
+  playoffTeams?: number;
   completedWeeks: number[];
   timezone: string;
   isMockData: boolean;

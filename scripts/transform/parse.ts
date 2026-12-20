@@ -767,6 +767,7 @@ export function buildLeagueBundle(raw: RawData) {
     name: str(first(metadata, "name"), "The League"),
     numTeams: num(first(metadata, "num_teams"), teams.length),
     currentWeek,
+    playoffTeams: playoffTeamCount(raw.settings) ?? undefined,
     completedWeeks: [...new Set(history.filter((m) => m.status === "final").map((m) => m.week))].sort((a, b) => a - b),
     timezone: str(first(metadata, "timezone"), "America/Chicago"),
     isMockData: false,
