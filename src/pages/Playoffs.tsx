@@ -208,8 +208,7 @@ function mainBracketGames(matchups: Matchup[], kind: MainBracketKind): BracketGa
     .sort((a, b) => a.week - b.week || a.id.localeCompare(b.id));
 }
 
-function MainBracketSection({ kind, title, subtitle, games, teams, playoffStartWeek }: {
-  kind: MainBracketKind;
+function MainBracketSection({ title, subtitle, games, teams, playoffStartWeek }: {
   title: string;
   subtitle: string;
   games: BracketGame[];
@@ -316,6 +315,8 @@ function ToiletBowlSection({ teams, standings, matchups, league, rosters, roster
     note?: string,
     homeStatusLabel?: string,
     awayStatusLabel?: string,
+    homeLabel?: string,
+    awayLabel?: string,
   ): BracketGame => {
     const homeTeamId = homeSeed === null ? null : seedIds.get(homeSeed) ?? null;
     const awayTeamId = awaySeed === null ? null : seedIds.get(awaySeed) ?? null;
@@ -334,8 +335,8 @@ function ToiletBowlSection({ teams, standings, matchups, league, rosters, roster
       status,
       homeTeamId,
       awayTeamId,
-      homeLabel: homeTeamId ? undefined : homeSeed === null ? "Winner of Week 2 Game 1" : "TBD",
-      awayLabel: awayTeamId ? undefined : awaySeed === null ? "Winner of Week 2 Game 2" : "TBD",
+      homeLabel: homeTeamId ? undefined : homeLabel ?? (homeSeed === null ? "Loser of Week 2 Game 1" : "TBD"),
+      awayLabel: awayTeamId ? undefined : awayLabel ?? (awaySeed === null ? "Loser of Week 2 Game 2" : "TBD"),
       homeScore: home?.score,
       awayScore: away?.score,
       homeProjection: home?.projection,
@@ -372,15 +373,72 @@ function ToiletBowlSection({ teams, standings, matchups, league, rosters, roster
 
   let week2Games: BracketGame[] = [];
   let week3Games: BracketGame[] = [];
+  const addOutcomeLabels = (game: BracketGame, winnerLabel: string, loserLabel: string): BracketGame => {
+    const actual = actualWinner(game);
+    const winner = actual ?? projectedWinner(game);
+    if (!winner || !game.homeTeamId || !game.awayTeamId) {
+      return { ...game, homeStatusLabel: "AT RISK", awayStatusLabel: "AT RISK" };
+    }
+    const homeWins = winner === game.homeTeamId;
+    const winText = actual ? winnerLabel : `PROJECTED ${winnerLabel}`;
+    const loseText = actual ? loserLabel : `PROJECTED ${loserLabel}`;
+    return {
+      ...game,
+      homeStatusLabel: homeWins ? winText : loseText,
+      awayStatusLabel: homeWins ? loseText : winText,
+    };
+  };
+
   if (scenario === "scenario1") {
-    week2Games = [makeGame(week2, 11, 12, "Last-place decider", "Loser finishes in last place.", "AT RISK", "AT RISK")];
+    week2Games = [addOutcomeLabels(
+      makeGame(week2, 11, 12, "Last-place decider", "Loser finishes in last place."),
+      "SAFE",
+      "LAST PLACE",
+    )];
   } else if (scenario === "scenario4") {
-    week2Games = [makeGame(week2, 9, 11, "Safety game", "Winner is safe. Loser advances to face the 12th seed.", "IN DANGER", "IN DANGER")];
-    week3Games = [makeGame(week3, 12, null, "Last-place decider", "The 12th seed gets the Week 2 bye. Loser of this game finishes last.", "AT RISK", "AT RISK")];
+    const safetyGame = addOutcomeLabels(
+      makeGame(week2, 9, 11, "Safety game", "Winner is safe. Loser advances to face the 12th seed."),
+      "SAFE",
+      "ADVANCES",
+    );
+    week2Games = [safetyGame];
+    const safetyLoser = (() => {
+      const winner = actualWinner(safetyGame) ?? projectedWinner(safetyGame);
+      if (!winner || !safetyGame.homeTeamId || !safetyGame.awayTeamId) return null;
+      return winner === safetyGame.homeTeamId ? safetyGame.awayTeamId : safetyGame.homeTeamId;
+    })();
+    const lastPlaceGame = makeGame(
+      week3,
+      12,
+      null,
+      "Last-place decider",
+      "The 12th seed gets the Week 2 bye. Loser of this game finishes last.",
+      "AT RISK",
+      "AT RISK",
+      undefined,
+      safetyLoser ? teamById(teams, safetyLoser)?.name ?? "Loser of Week 2" : "Loser of Week 2 safety game",
+    );
+    week3Games = [safetyLoser ? {
+      ...lastPlaceGame,
+      awayTeamId: safetyLoser,
+      awayLabel: undefined,
+      awayScore: teamWeekStats(week3, safetyLoser).score,
+      awayProjection: teamWeekStats(week3, safetyLoser).projection,
+      awayProjectionLabel: teamWeekStats(week3, safetyLoser).projectionLabel,
+      status: teamWeekStats(week3, seedIds.get(12)!).status === "final" && teamWeekStats(week3, safetyLoser).status === "final"
+        ? "final"
+        : teamWeekStats(week3, seedIds.get(12)!).status === "live" || teamWeekStats(week3, safetyLoser).status === "live" ? "live" : "upcoming",
+    } : lastPlaceGame];
+    const lastPlaceStats = teamWeekStats(week3, seedIds.get(12)!);
+    if (week3Games[0].status === "final" && safetyLoser) {
+      const opponentStats = teamWeekStats(week3, safetyLoser);
+      const winner = lastPlaceStats.score > opponentStats.score ? seedIds.get(12)! : safetyLoser;
+      week3Games[0] = addOutcomeLabels({ ...week3Games[0], winnerTeamId: winner }, "SAFE", "LAST PLACE");
+    }
   } else if (scenario === "scenario23") {
     week2Games = [
-      makeGame(week2, 9, 11, "Safety game 1", "Winner is safe. Loser advances to the last-place game."),
-      makeGame(week2, 10, 12, "Safety game 2", "Winner is safe. Loser advances to the last-place game."),
+      addOutcomeLabels(makeGame(week2, 9, 11, "Safety game 1", "Winner is safe. Loser advances to the last-place game."), "SAFE", "ADVANCES"),
+      addOutcomeLabels(makeGame(week2, 10, 12, "Safety game 2", "Winner is safe. Loser advances to the last-place game."), "SAFE", "ADVANCES"),
     ];
     const week2Losers = week2Games.map((game) => {
       const winner = actualWinner(game) ?? projectedWinner(game);
@@ -388,40 +446,42 @@ function ToiletBowlSection({ teams, standings, matchups, league, rosters, roster
         ? winner === game.homeTeamId ? game.awayTeamId : game.homeTeamId
         : null;
     });
-    week3Games = [
-      makeGame(
-        week3,
-        null,
-        null,
-        "Last-place decider",
-        "The two Week 2 losers meet. The loser finishes in last place.",
-        "AT RISK",
-        "AT RISK",
-      ),
-    ];
+    const placeholder = makeGame(
+      week3,
+      null,
+      null,
+      "Last-place decider",
+      "The two Week 2 losers meet. The loser finishes in last place.",
+      "AT RISK",
+      "AT RISK",
+      "Loser of Week 2 Game 1",
+      "Loser of Week 2 Game 2",
+    );
+    week3Games = [placeholder];
     if (week2Losers[0] && week2Losers[1]) {
-      week3Games[0] = {
-        ...week3Games[0],
+      const left = teamWeekStats(week3, week2Losers[0]);
+      const right = teamWeekStats(week3, week2Losers[1]);
+      const lastPlaceGame: BracketGame = {
+        ...placeholder,
         homeTeamId: week2Losers[0],
         awayTeamId: week2Losers[1],
         homeLabel: undefined,
         awayLabel: undefined,
-        homeScore: teamWeekStats(week3, week2Losers[0]).score,
-        awayScore: teamWeekStats(week3, week2Losers[1]).score,
-        homeProjection: teamWeekStats(week3, week2Losers[0]).projection,
-        awayProjection: teamWeekStats(week3, week2Losers[1]).projection,
-        homeProjectionLabel: teamWeekStats(week3, week2Losers[0]).projectionLabel,
-        awayProjectionLabel: teamWeekStats(week3, week2Losers[1]).projectionLabel,
-        status: teamWeekStats(week3, week2Losers[0]).status === "final" && teamWeekStats(week3, week2Losers[1]).status === "final"
+        homeScore: left.score,
+        awayScore: right.score,
+        homeProjection: left.projection,
+        awayProjection: right.projection,
+        homeProjectionLabel: left.projectionLabel,
+        awayProjectionLabel: right.projectionLabel,
+        status: left.status === "final" && right.status === "final"
           ? "final"
-          : teamWeekStats(week3, week2Losers[0]).status === "live" || teamWeekStats(week3, week2Losers[1]).status === "live" ? "live" : "upcoming",
+          : left.status === "live" || right.status === "live" ? "live" : "upcoming",
         winnerTeamId: null,
       };
-      const left = teamWeekStats(week3, week2Losers[0]);
-      const right = teamWeekStats(week3, week2Losers[1]);
-      if (week3Games[0].status === "final" && left.score !== right.score) {
-        week3Games[0].winnerTeamId = left.score > right.score ? week2Losers[0] : week2Losers[1];
+      if (lastPlaceGame.status === "final" && left.score !== right.score) {
+        lastPlaceGame.winnerTeamId = left.score > right.score ? week2Losers[0] : week2Losers[1];
       }
+      week3Games[0] = addOutcomeLabels(lastPlaceGame, "SAFE", "LAST PLACE");
     }
   }
 
@@ -546,7 +606,6 @@ export function Playoffs() {
         {MAIN_BRACKETS.map((bracket) => (
           <MainBracketSection
             key={bracket.id}
-            kind={bracket.id}
             title={bracket.title}
             subtitle={bracket.subtitle}
             games={mainBrackets[bracket.id]}
