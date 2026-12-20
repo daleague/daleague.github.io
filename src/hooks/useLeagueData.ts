@@ -13,6 +13,7 @@ export interface LeagueBundle {
   transactions: Transaction[];
   managerProfiles: ManagerProfile[];
   rosters: Record<string, PlayerScore[]>;
+  rosterHistory: Record<string, Record<string, PlayerScore[]>>;
 }
 
 interface UseLeagueDataResult {
@@ -43,7 +44,7 @@ export function useLeagueData(): UseLeagueDataResult {
           ? fetchOptional<ManagerProfile[]>("manager-profiles.json", [])
           : Promise.resolve<ManagerProfile[]>([]);
 
-        const [league, teams, standings, matchups, superlatives, superlativeHistory, history, transactions, managerProfiles, rosters] = await Promise.all([
+        const [league, teams, standings, matchups, superlatives, superlativeHistory, history, transactions, managerProfiles, rosters, rosterHistory] = await Promise.all([
           fetchJson<League>("league.json"),
           fetchJson<Team[]>("teams.json"),
           fetchJson<TeamStanding[]>("standings.json"),
@@ -54,6 +55,7 @@ export function useLeagueData(): UseLeagueDataResult {
           fetchOptional<Transaction[]>("transactions.json", []),
           managerProfilesPromise,
           fetchOptional<Record<string, PlayerScore[]>>("rosters.json", {}),
+          fetchOptional<Record<string, Record<string, PlayerScore[]>>>("rosters-history.json", {}),
         ]);
 
         if (!cancelled) {
@@ -67,6 +69,7 @@ export function useLeagueData(): UseLeagueDataResult {
             transactions,
             managerProfiles,
             rosters,
+            rosterHistory,
           });
           setLoading(false);
         }
