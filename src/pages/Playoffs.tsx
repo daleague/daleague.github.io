@@ -107,7 +107,7 @@ export function Playoffs() {
         homeRank <= 4 && awayRank <= 4 ? "championship" :
         homeRank >= 5 && homeRank <= 8 && awayRank >= 5 && awayRank <= 8 ? "consolation" :
         homeRank >= 9 && homeRank <= 12 && awayRank >= 9 && awayRank <= 12 ? "toilet" : null;
-      const bracket = explicit ?? inferred;
+      const bracket = inferred ?? explicit;
       if (bracket) result[bracket].push(matchup);
     }
     return result;
