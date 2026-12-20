@@ -158,6 +158,25 @@ function PlaceholderGame({ title, top, bottom, note }: { title: string; top: str
   );
 }
 
+
+function ByeCard({ team }: { team: Team }) {
+  return (
+    <div className="rounded-xl border border-gold/30 bg-gold/5 p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-gold">First-round bye</span>
+        <span className="rounded-full bg-gold/10 px-2 py-1 font-display text-[9px] font-semibold tracking-wider text-gold">ADVANCES</span>
+      </div>
+      <div className="flex items-center gap-2 rounded-lg bg-card px-2 py-3">
+        <TeamBadge team={team} size="sm" />
+        <div className="min-w-0">
+          <p className="truncate font-display text-sm font-semibold text-ink">{team.name}</p>
+          <p className="font-mono text-[10px] text-faint">#1 SEED · PLAYS NEXT WEEK</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function BracketArrow() {
   return (
     <div className="flex min-h-16 items-center justify-center px-1 text-3xl font-light text-faint" aria-hidden="true">
@@ -214,19 +233,30 @@ function mainBracketGames(matchups: Matchup[], kind: MainBracketKind): BracketGa
     .sort((a, b) => a.week - b.week || a.id.localeCompare(b.id));
 }
 
-function MainBracketSection({ title, subtitle, games, teams, playoffStartWeek }: {
+function MainBracketSection({ kind, title, subtitle, games, teams, standings, playoffStartWeek }: {
+  kind: MainBracketKind;
   title: string;
   subtitle: string;
   games: BracketGame[];
   teams: Team[];
+  standings: LeagueBundle["standings"];
   playoffStartWeek: number | null;
 }) {
   const startWeek = games.length ? Math.min(...games.map((game) => game.week)) : playoffStartWeek;
   const openingGames = startWeek === null ? [] : games.filter((game) => game.week === startWeek);
   const finalGame = startWeek === null ? undefined : games.find((game) => game.week === startWeek + 1);
   const openingCount = openingGames.length;
-  const finalTop = openingCount >= 2 ? winnerOfFirstRound(openingGames, 0, teams) : "Winner of Semifinal 1";
-  const finalBottom = openingCount >= 2 ? winnerOfFirstRound(openingGames, 1, teams) : "Winner of Semifinal 2";
+  const topSeed = kind === "championship" ? standings.find((standing) => standing.rank === 1) : undefined;
+  const topSeedTeam = topSeed ? teamById(teams, topSeed.teamId) : undefined;
+  const topSeedHasBye = Boolean(
+    topSeedTeam && !openingGames.some((game) => game.homeTeamId === topSeed.teamId || game.awayTeamId === topSeed.teamId),
+  );
+  const finalTop = topSeedHasBye
+    ? topSeedTeam?.name ?? "#1 seed"
+    : openingCount >= 2 ? winnerOfFirstRound(openingGames, 0, teams) : "Winner of Semifinal 1";
+  const finalBottom = topSeedHasBye
+    ? winnerOfFirstRound(openingGames, 0, teams)
+    : openingCount >= 2 ? winnerOfFirstRound(openingGames, 1, teams) : "Winner of Semifinal 2";
 
   return (
     <section className="space-y-3 rounded-2xl border border-hairline bg-card/30 p-4 sm:p-5">
@@ -241,15 +271,23 @@ function MainBracketSection({ title, subtitle, games, teams, playoffStartWeek }:
         <div className="grid min-w-[760px] grid-cols-[minmax(300px,1.2fr)_48px_minmax(250px,0.8fr)] items-center gap-3">
           <div className="space-y-3">
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-faint">{startWeek === null ? "Semifinals" : `Semifinals · Week ${startWeek}`}</p>
-            {openingGames.length ? openingGames.map((game) => <MatchupTile key={game.id} game={{ ...game, label: "Semifinal" }} teams={teams} />) : (
-              <PlaceholderGame title="Semifinals" top="Seed 1 vs Seed 4" bottom="Seed 2 vs Seed 3" note="Waiting for the league's first playoff matchups." />
+            {openingGames.length ? openingGames.map((game) => <MatchupTile key={game.id} game={{ ...game, label: "Opening-round matchup" }} teams={teams} />) : (
+              <PlaceholderGame title="Opening round" top="Waiting for matchup" bottom="Waiting for matchup" note="No opening-round matchup is available yet." />
             )}
+            {topSeedHasBye && topSeedTeam && <ByeCard team={topSeedTeam} />}
           </div>
           <BracketArrow />
           <div className="space-y-3">
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-faint">{startWeek === null ? "Championship" : `Championship · Week ${startWeek + 1}`}</p>
             {finalGame ? <MatchupTile game={{ ...finalGame, label: "Championship game" }} teams={teams} /> : (
-              <PlaceholderGame title="Championship game" top={finalTop} bottom={finalBottom} note="The semifinal winners advance here to decide the bracket." />
+              <PlaceholderGame
+                title="Championship game"
+                top={finalTop}
+                bottom={finalBottom}
+                note={topSeedHasBye
+                  ? "The #1 seed advances directly to next week's championship game and faces the winner of this week's matchup."
+                  : "The opening-round winners advance here to decide the bracket."}
+              />
             )}
           </div>
         </div>
@@ -613,10 +651,12 @@ export function Playoffs() {
         {MAIN_BRACKETS.map((bracket) => (
           <MainBracketSection
             key={bracket.id}
+            kind={bracket.id}
             title={bracket.title}
             subtitle={bracket.subtitle}
             games={mainBrackets[bracket.id]}
             teams={teams}
+            standings={standings}
             playoffStartWeek={playoffStartWeek}
           />
         ))}
