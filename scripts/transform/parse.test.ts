@@ -119,6 +119,7 @@ describe("domain parsers", () => {
               [{ player_key: "470.p.1" }, { player_id: "1" }, { name: { full: "Jalen Hurts" } }, { display_position: "QB" }],
               { selected_position: [{ position: "QB" }] },
               { player_points: [{ total: "24.6" }] },
+              { player_projected_points: [{ total: "27.2" }] },
             ],
           },
           1: {
@@ -137,6 +138,7 @@ describe("domain parsers", () => {
     expect(hurts.slot).toBe("QB");
     expect(hurts.isStarter).toBe(true);
     expect(hurts.points).toBeCloseTo(24.6);
+    expect(hurts.projectedPoints).toBeCloseTo(27.2);
     expect(bench.slot).toBe("BN");
     expect(bench.isStarter).toBe(false);
   });

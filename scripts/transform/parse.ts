@@ -173,6 +173,7 @@ export function parsePlayerScores(raw: unknown): PlayerScore[] {
     const slot = slotOf(p);
     const actual = str(first(p, "display_position") || first(p, "primary_position") || "", "") || undefined;
     const points = pointsFrom(p, "player_points");
+    const projectedPoints = nestedTotal(p.player_projected_points) ?? nestedTotal(findObjects(p, "player_projected_points")[0]);
     const headshot = findObjects(p, "headshot")[0] || (p.headshot && typeof p.headshot === "object" ? mergeYahooRecord(p.headshot) : undefined);
     const headshotUrl = str(headshot?.url || p.headshot_url, "") || undefined;
     const gameStatusRaw = str(
@@ -213,6 +214,7 @@ export function parsePlayerScores(raw: unknown): PlayerScore[] {
       nflTeam: str(p.editorial_team_abbr, "") || undefined,
       opponent: str(p.opponent, "") || undefined,
       points: points !== 0 ? points : num(p.points),
+      projectedPoints,
       headshotUrl,
       isStarter: !["BN", "IR", "IR+", "NA"].includes(slot.toUpperCase()),
       gameStatus,
@@ -774,6 +776,14 @@ export function buildLeagueBundle(raw: RawData) {
   const transactions = parseTransactions(raw.transactions);
   const superlativeHistory = makeSuperlatives(history, season);
   const superlatives = superlativeHistory.filter((s) => s.week === currentWeek);
+  const rosterHistory: Record<string, Record<string, PlayerScore[]>> = {};
+  for (const [key, players] of rosterByWeekAndTeam) {
+    const [week, teamId] = key.split("|");
+    if (!week || !teamId) continue;
+    rosterHistory[week] ??= {};
+    rosterHistory[week][teamId] = players;
+  }
+
   const currentRosters: Record<string, PlayerScore[]> = {};
   for (const [key, players] of rosterByWeekAndTeam) {
     const [week, teamId] = key.split("|");
@@ -786,5 +796,5 @@ export function buildLeagueBundle(raw: RawData) {
     }
   }
 
-  return { league, teams, standings, history, currentMatchups, superlatives, superlativeHistory, transactions, currentRosters };
+  return { league, teams, standings, history, currentMatchups, superlatives, superlativeHistory, transactions, currentRosters, rosterHistory };
 }
