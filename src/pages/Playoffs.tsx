@@ -108,7 +108,7 @@ function BracketTeam({ team, label, score, projection, projectionLabel, isProjec
       <div className="shrink-0 text-right">
         <p className={`score-num text-2xl ${isProjected || isWinner ? "text-ink" : "text-muted"}`}>{score === undefined ? "—" : score.toFixed(1)}</p>
         {projection !== undefined && <p className="font-mono text-[10px] text-faint">{projectionLabel ?? "proj"} {projection.toFixed(1)}</p>}
-        {statusLabel && <p className="mt-0.5 max-w-32 text-[9px] font-semibold uppercase leading-tight tracking-wider text-live">{statusLabel}</p>}
+        {statusLabel && <p className={`mt-0.5 max-w-32 text-[9px] font-semibold uppercase leading-tight tracking-wider ${statusLabel.includes("SAFE") ? "text-win" : "text-live"}`}>{statusLabel}</p>}
       </div>
     </div>
   );
@@ -129,9 +129,9 @@ function MatchupTile({ game, teams }: { game: BracketGame; teams: Team[] }) {
         </span>
       </div>
       <div className="space-y-2">
-        <BracketTeam team={away} label={game.awayLabel} score={game.awayScore} projection={game.awayProjection} projectionLabel={game.awayProjectionLabel} isProjected={predicted === game.awayTeamId} isWinner={final && winner === game.awayTeamId} statusLabel={game.awayStatusLabel} />
+        <BracketTeam team={away} label={game.awayLabel} score={game.awayScore} projection={game.awayProjection} projectionLabel={game.awayProjectionLabel} isProjected={predicted !== null && predicted === game.awayTeamId} isWinner={final && winner === game.awayTeamId} statusLabel={game.awayStatusLabel} />
         <div className="border-t border-hairline/70" />
-        <BracketTeam team={home} label={game.homeLabel} score={game.homeScore} projection={game.homeProjection} projectionLabel={game.homeProjectionLabel} isProjected={predicted === game.homeTeamId} isWinner={final && winner === game.homeTeamId} statusLabel={game.homeStatusLabel} />
+        <BracketTeam team={home} label={game.homeLabel} score={game.homeScore} projection={game.homeProjection} projectionLabel={game.homeProjectionLabel} isProjected={predicted !== null && predicted === game.homeTeamId} isWinner={final && winner === game.homeTeamId} statusLabel={game.homeStatusLabel} />
       </div>
       {game.note && <p className="mt-2 text-[10px] font-medium leading-relaxed text-muted">{game.note}</p>}
       {predicted && (
@@ -180,16 +180,22 @@ function starters(players: PlayerScore[] | undefined): PlayerScore[] {
 
 function historicalPlayerAverage(
   playerId: string,
+  position: string | undefined,
   beforeWeek: number,
-  teamId: string,
   rosterHistory: Record<string, Record<string, PlayerScore[]>>,
 ): number | undefined {
-  const points: number[] = [];
+  const playerPoints: number[] = [];
+  const positionPoints: number[] = [];
   for (const [weekKey, teamsForWeek] of Object.entries(rosterHistory)) {
     if (Number(weekKey) >= beforeWeek) continue;
-    const previous = starters(teamsForWeek[teamId]).find((player) => player.playerId === playerId);
-    if (previous) points.push(previous.points);
+    for (const teamPlayers of Object.values(teamsForWeek)) {
+      for (const previous of starters(teamPlayers)) {
+        if (previous.playerId === playerId) playerPoints.push(previous.points);
+        else if (position && (previous.actualPosition ?? previous.slot) === position) positionPoints.push(previous.points);
+      }
+    }
   }
+  const points = playerPoints.length ? playerPoints : positionPoints;
   return points.length ? points.reduce((sum, value) => sum + value, 0) / points.length : undefined;
 }
 
@@ -286,8 +292,9 @@ function ToiletBowlSection({ teams, standings, matchups, league, rosters, roster
         if (player.projectedPoints !== undefined) return { value: player.projectedPoints, source: "Yahoo proj" };
         if (player.gameStatus === "bye") return { value: player.points, source: "est." };
         if (player.gameStatus === "final") return { value: player.points, source: "est." };
-        const average = historicalPlayerAverage(player.playerId, week, teamId, rosterHistory);
+        const average = historicalPlayerAverage(player.playerId, player.actualPosition ?? player.slot, week, rosterHistory);
         if (average !== undefined) return { value: Math.max(player.points, average), source: "est." };
+        if (player.points > 0) return { value: player.points, source: "est." };
         return null;
       });
       const projection = values.every((value) => value !== null)
