@@ -4,6 +4,7 @@ import { useLeagueData } from "@/hooks/useLeagueData";
 const NAV_ITEMS = [
   { to: "/", label: "This Week" },
   { to: "/standings", label: "Standings" },
+  { to: "/playoffs", label: "Playoffs" },
   { to: "/teams", label: "Teams" },
   { to: "/power-rankings", label: "Power Rankings" },
   { to: "/superlatives", label: "Superlatives" },
