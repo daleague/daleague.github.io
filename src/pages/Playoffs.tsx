@@ -169,7 +169,7 @@ export function Playoffs() {
                 <div className="mt-4 space-y-1 text-xs leading-relaxed text-muted">
                   <p>9th and 10th seeds need one win to be safe.</p>
                   <p>11th and 12th seeds need two wins, except in Scenario 1.</p>
-                  <p>In Scenarios 2–4, one win from Week 2 onward means safety. If the 12th and 10th seeds both win Week 1, the 12th seed receives a Week 2 bye.</p>
+                  <p>In Scenarios 2/3, one win from Week 2 onward means safety. If the 12th and 10th seeds both win Week 1, the 12th seed receives a Week 2 bye.</p>
                 </div>
               </div>
             )}
